@@ -1,145 +1,114 @@
-// HEADER: Description = "Warframe material";
+// The game's materials for everything that is lit. Several maps can be packed in one texture, and separate maps replace its
+// channels. What a material does not have is told by the Has fields.
+import sbox.surface.v1;
 
-#include "sbox/pass.slangh"
-#include "sbox/common_features.slangh"
-Feature( F_ALPHA_TEST, 0..1, "Transparency" );
-Feature( F_TRANSLUCENT, 0..1, "Transparency" );
-
-Mode( Forward );
-Mode( Depth, S_MODE_DEPTH );
-Mode( ToolsShadingComplexity, "tools_shading_complexity.shader" );
-
-#include "sbox/shared.slangh"
-
-struct VertexInput
+[VertexLayout( VertexLayout.Standard ), ShaderFlag( "NeedsLightProbe" )]
+public struct Warframe : ISurface
 {
-	#include "sbox/common_vertex_input.slangh"
-};
+	[Feature, AlphaTest] bool AlphaTest;
+	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
+	[Feature, Blend( BlendMode.Additive )] bool AdditiveBlend;
+	[Feature, TwoSided] bool RenderBackfaces;
 
-struct PixelInput
-{
-	#include "sbox/common_pixel_input.slangh"
-};
+	[Srgb, Opacity] Texture2D Color;
+	Texture2D Pack;             // specular, colour, roughness and tint mask
+	Texture2D Roughness;
+	Texture2D Specular;
+	Texture2D Opacity;
+	Texture2D Normal;
+	Texture2D TintMask;
+	Texture2D Emissive;
+	bool HasColor;
+	bool HasPack;
+	bool HasRoughness;
+	bool HasSpecular;
+	bool HasOpacity;
+	bool HasEmissive;
 
-#if ( PROGRAM == VFX_PROGRAM_VS )
-#include "sbox/vertex.slangh"
+	float3 DiffuseColor = 0.75;
+	float RoughnessValue = 0.5;
+	bool SpecularIsMetalness = true;
+	float2 PackScale = 1;
+	float AlphaTestReference = 0.5;
 
-[shader( "vertex" )] PixelInput MainVs( VertexInput v )
-{
-	return FinalizeVertex( ProcessVertex( v ) );
-}
-#endif
+	int TintSource;             // 0 none, 1 the tint mask, 2 the quadrants of the pack map's alpha
+	float3 BaseTint = 0.5;
+	float3 Tint0 = 0.5;
+	float3 Tint1 = 0.5;
+	float3 Tint2 = 0.5;
+	float3 Tint3 = 0.5;
 
-#if ( PROGRAM == VFX_PROGRAM_PS )
-StaticCombo( S_ALPHA_TEST, F_ALPHA_TEST, Sys( ALL ) );
-StaticCombo( S_TRANSLUCENT, F_TRANSLUCENT, Sys( ALL ) );
-StaticCombo( S_ADDITIVE_BLEND, F_ADDITIVE_BLEND, Sys( ALL ) );
-StaticCombo( S_RENDER_BACKFACES, F_RENDER_BACKFACES, Sys( ALL ) );
-#include "sbox/pixel.slangh"
-BoolAttribute( renderbackfaces, F_RENDER_BACKFACES != 0 );
+	int EmissivePattern;        // 0 colours, 1 brightness in red, 2 a pattern in red and where it shows in green
+	float3 EmissiveLow = 1;
+	float3 EmissiveHigh = 1;
+	float EmissiveScale = 1;
 
-SamplerState g_sWrap < Filter( ANISO ); AddressU( WRAP ); AddressV( WRAP ); >;
-
-CreateInputTexture2D( ColorMap, Srgb, 8, "None", "_color", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
-CreateInputTexture2D( DataMap, Linear, 8, "None", "_mask", ",0/,0/0", Default4( 1, 1, 1, 1 ) );
-Texture2D g_tColor < Channel( RGBA, Box( ColorMap ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
-Texture2D g_tPack < Channel( RGBA, Box( DataMap ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
-Texture2D g_tRoughness < Channel( RGBA, Box( DataMap ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
-Texture2D g_tSpecular < Channel( RGBA, Box( DataMap ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
-Texture2D g_tOpacity < Channel( RGBA, Box( DataMap ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
-Texture2D g_tNormal < Channel( RGBA, Box( DataMap ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
-Texture2D g_tTintMask < Channel( RGBA, Box( DataMap ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
-Texture2D g_tEmissive < Channel( RGBA, Box( DataMap ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
-float g_flHasColor < Default( 0 ); >;
-float g_flHasPack < Default( 0 ); >;
-float g_flHasRoughness < Default( 0 ); >;
-float g_flHasSpecular < Default( 0 ); >;
-float g_flHasOpacity < Default( 0 ); >;
-float g_flHasEmissive < Default( 0 ); >;
-float3 g_vDiffuseColor < Default3( 0.75, 0.75, 0.75 ); >;
-float g_flRoughness < Default( 0.5 ); >;
-float g_flSpecularIsMetalness < Default( 1 ); >;
-// 0 = none, 1 = tint mask texture, 2 = quadrants of the pack map's alpha
-float g_flTintSource < Default( 0 ); >;
-float3 g_vBaseTint < Default3( 0.5, 0.5, 0.5 ); >;
-float2 g_vPackScale < Default2( 1, 1 ); >;
-float3 g_vTint0 < Default3( 0.5, 0.5, 0.5 ); >;
-float3 g_vTint1 < Default3( 0.5, 0.5, 0.5 ); >;
-float3 g_vTint2 < Default3( 0.5, 0.5, 0.5 ); >;
-float3 g_vTint3 < Default3( 0.5, 0.5, 0.5 ); >;
-float g_flEmissiveIsMask < Default( 0 ); >;
-float3 g_vEmissiveLow < Default3( 1, 1, 1 ); >;
-float3 g_vEmissiveHigh < Default3( 1, 1, 1 ); >;
-float g_flEmissiveScale < Default( 1 ); >;
-
-float SampleQuadrant( float2 uv, float2 quadrant )
-{
-	// Stay half a texel away from the neighbouring quadrants, and use the unwrapped gradients.
-	float2 size;
-	g_tPack.GetDimensions( size.x, size.y );
-	float2 local = clamp( frac( uv ), 1.0 / size, 1.0 - 1.0 / size );
-	return g_tPack.SampleGrad( g_sWrap, (local + quadrant) * 0.5, ddx( uv ) * 0.5, ddy( uv ) * 0.5 ).a;
-}
-
-float4 SampleTintMask( float2 uv )
-{
-	if ( g_flTintSource > 1.5 )
-		return float4( SampleQuadrant( uv, float2( 0, 0 ) ), SampleQuadrant( uv, float2( 1, 0 ) ), SampleQuadrant( uv, float2( 0, 1 ) ), SampleQuadrant( uv, float2( 1, 1 ) ) );
-	return g_flTintSource > 0.5 ? g_tTintMask.Sample( g_sWrap, uv ) : 0;
-}
-
-// Tint colours are layered over a neutral 0.5 which leaves the colour unchanged.
-float3 GetTint( float2 uv )
-{
-	float4 mask = SampleTintMask( uv );
-	float3 tint = lerp( g_vBaseTint, g_vTint0, mask.r );
-	tint = lerp( tint, g_vTint1, mask.g );
-	tint = lerp( tint, g_vTint2, mask.b );
-	return lerp( tint, g_vTint3, mask.a ) * 2;
-}
-
-[shader( "pixel" )] float4 MainPs( PixelInput i ) : SV_Target0
-{
-	float2 uv = i.vTextureCoords.xy;
-	float4 color = g_tColor.Sample( g_sWrap, uv );
-	float4 pack = g_tPack.Sample( g_sWrap, uv * g_vPackScale );
-
-	Material m = Material::Init( i );
-	m.Albedo = g_flHasColor > 0.5 ? color.rgb : g_flHasPack > 0.5 ? SrgbGammaToLinear( pack.ggg ) : g_vDiffuseColor;
-	m.Opacity = g_flHasOpacity > 0.5 ? g_tOpacity.Sample( g_sWrap, uv ).r : g_flHasColor > 0.5 ? color.a : 1;
-	float3 tint = GetTint( uv );
-	m.Albedo *= tint;
-
-	m.Roughness = g_flHasRoughness > 0.5 ? g_tRoughness.Sample( g_sWrap, uv ).r : g_flHasPack > 0.5 ? pack.b : g_flRoughness;
-	float specular = g_flHasSpecular > 0.5 ? g_tSpecular.Sample( g_sWrap, uv ).r : g_flHasPack > 0.5 ? pack.r : 0;
-	if ( g_flSpecularIsMetalness > 0.5 || g_flHasSpecular + g_flHasPack < 0.5 )
+	float SampleQuadrant( SurfaceInput i, float2 quadrant )
 	{
-		m.Metalness = specular;
+		// Stay half a texel away from the neighbouring quadrants, and use the unwrapped gradients.
+		float2 texel = 1.0 / float2( Pack.Size() );
+		float2 local = clamp( frac( i.Uv ), texel, 1 - texel );
+		return i.SampleGrad( Pack, (local + quadrant) * 0.5, i.UvDdx * 0.5, i.UvDdy * 0.5 ).a;
 	}
-	else
-	{
-		// A specular level: metals reflect more than 4% and take their colour from it.
-		specular = SrgbGammaToLinear( specular.xxx ).r;
-		m.Metalness = saturate( (specular - 0.04) / 0.96 );
-		m.Albedo = lerp( m.Albedo, specular * tint, m.Metalness );
-	}
-	m.Albedo = saturate( m.Albedo );
 
-	// Green points down, along the bitangent.
-	float3 normal;
-	normal.xy = g_tNormal.Sample( g_sWrap, uv ).rg * 2 - 1;
-	normal.z = sqrt( saturate( 1 - dot( normal.xy, normal.xy ) ) );
-	m.Normal = Vec3TsToWsNormalized( normal, i.vNormalWs, i.vTangentUWs, i.vTangentVWs );
-	m.TextureCoords = uv;
-
-	if ( g_flHasEmissive > 0.5 )
+	// Tints are layered over a neutral 0.5, which leaves the colour unchanged.
+	float3 Tint( SurfaceInput i )
 	{
-		float3 emissive = g_tEmissive.Sample( g_sWrap, uv ).rgb;
-		// Some have a pattern in one channel, and where it shows in the next.
-		if ( g_flEmissiveIsMask > 1.5 ) emissive = emissive.r * emissive.g;
-		else if ( g_flEmissiveIsMask > 0.5 ) emissive = emissive.r * emissive.r;
-		m.Emission = emissive * lerp( g_vEmissiveLow, g_vEmissiveHigh, emissive ) * g_flEmissiveScale;
+		float4 mask = 0;
+		if ( TintSource == 1 )
+			mask = i.Sample( TintMask, i.Uv );
+		else if ( TintSource == 2 )
+			mask = float4( SampleQuadrant( i, float2( 0, 0 ) ), SampleQuadrant( i, float2( 1, 0 ) ), SampleQuadrant( i, float2( 0, 1 ) ), SampleQuadrant( i, float2( 1, 1 ) ) );
+
+		float3 tint = lerp( BaseTint, Tint0, mask.r );
+		tint = lerp( tint, Tint1, mask.g );
+		tint = lerp( tint, Tint2, mask.b );
+		return lerp( tint, Tint3, mask.a ) * 2;
 	}
-	return ShadingModelStandard::Shade( i, m );
+
+	float3 Emission( SurfaceInput i )
+	{
+		float3 light = i.Sample( Emissive, i.Uv ).rgb;
+		if ( EmissivePattern == 1 ) light = light.r * light.r;
+		if ( EmissivePattern == 2 ) light = light.r * light.g;
+		return light * lerp( EmissiveLow, EmissiveHigh, light ) * EmissiveScale;
+	}
+
+	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
+	{
+		float4 color = i.Sample( Color, i.Uv );
+		float4 pack = i.SampleGrad( Pack, i.Uv * PackScale, i.UvDdx * PackScale, i.UvDdy * PackScale );
+		float3 tint = Tint( i ) * i.VertexTint.rgb;
+
+		float3 albedo = DiffuseColor;
+		if ( HasColor ) albedo = color.rgb;
+		else if ( HasPack ) albedo = SrgbGammaToLinear( pack.ggg );
+		albedo *= tint;
+
+		o.Roughness = HasRoughness ? i.Sample( Roughness, i.Uv ).r : HasPack ? pack.b : RoughnessValue;
+
+		float specular = HasSpecular ? i.Sample( Specular, i.Uv ).r : HasPack ? pack.r : 0;
+		if ( SpecularIsMetalness )
+		{
+			o.Metalness = specular;
+		}
+		else
+		{
+			// A specular level: metals reflect more than 4% and take their colour from it.
+			specular = SrgbGammaToLinear( specular.xxx ).r;
+			o.Metalness = saturate( (specular - 0.04) / 0.96 );
+			albedo = lerp( albedo, specular * tint, o.Metalness );
+		}
+		o.Albedo = saturate( albedo );
+
+		// Green points down, along the bitangent.
+		o.Normal = i.ToWorld( ComputeNormalFromRGTexture( i.Sample( Normal, i.Uv ).rg ) );
+
+		if ( HasEmissive ) o.Emission = Emission( i );
+
+		o.Opacity = i.VertexTint.a;
+		if ( AlphaTest || Translucent || AdditiveBlend ) o.Opacity *= HasOpacity ? i.Sample( Opacity, i.Uv ).r : HasColor ? color.a : 1;
+		o.AlphaTestReference = AlphaTestReference;
+		o.Additive = AdditiveBlend;
+	}
 }
-#endif

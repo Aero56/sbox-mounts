@@ -21,6 +21,8 @@ internal static class MaterialBuilder
 		// Several maps can be packed in one texture. Separate maps replace its channels.
 		var pack = data["PACKMAP"] == "PACK_MAP" || data.IsEnabled( "PACK_MAP" ) ? Find( "PackMap" ) : null;
 		var color = data.IsEnabled( "DIFFUSE_MAP" ) ? Find( "DiffuseMap" ) : null;
+		// Some characters have their colour apart, and the same channels for the rest of it.
+		if ( color is not null ) pack ??= Find( "MacroPackMap" );
 		var normal = data["NORMALS"] == "NORMAL_MAP" || data.IsEnabled( "NORMAL_MAP" ) ? Find( "NormalMap" ) : null;
 		var detailing = data["DETAILING"];
 		var baseTint = detailing is "TINT_COLOR" or "TINT_COLOR_BLEND" ? Color( "PS:TintColor", 0.5f ) : new Vector3( 0.5f );
@@ -65,14 +67,14 @@ internal static class MaterialBuilder
 		material.Set( "g_tNormal", normal ?? FlatNormal );
 		material.Set( "g_vDiffuseColor", diffuseColor );
 		material.Set( "g_vPackScale", packScale );
-		material.Set( "g_flRoughness", data.Vector( "PS:Roughness" )?.x ?? 0.5f );
-		material.Set( "g_flSpecularIsMetalness", data.IsEnabled( "SPECULARMAP_IS_METALMAP" ) ? 1f : 0f );
+		material.Set( "g_flRoughnessValue", data.Vector( "PS:Roughness" )?.x ?? 0.5f );
+		material.Set( "g_bSpecularIsMetalness", data.IsEnabled( "SPECULARMAP_IS_METALMAP" ) );
 
 		// Tint masks are either a texture or the four quadrants of the pack map's alpha channel.
 		bool packedTint = detailing is "TINT_MASK_PACK_MAP" or "TINT_MASK_PACK_MAP_BLEND" && pack is not null;
 		material.Set( "g_vBaseTint", baseTint );
 		material.Set( "g_tTintMask", tintMask ?? Texture.White );
-		material.Set( "g_flTintSource", packedTint ? 2f : tintMask is not null ? 1f : 0f );
+		material.Set( "g_nTintSource", packedTint ? 2 : tintMask is not null ? 1 : 0 );
 		for ( int i = 0; i < DefaultTints.Length; i++ ) material.Set( $"g_vTint{i}", ColorOr( $"PS:TintColor{i}", DefaultTints[i] ) );
 
 		var emissive = data.IsEnabled( "EMISSIVE_MAP" ) || data.IsEnabled( "Emissive" ) ? Find( "EmissiveMap" ) : null;
@@ -80,7 +82,7 @@ internal static class MaterialBuilder
 		bool twoColors = hasPattern || data["EMISSIVE_FX"] == "EMISSIVE_MULTI_TINT";
 		var high = twoColors && data.Vector( "PS:EmissiveTintColorHi" ) is not null ? "PS:EmissiveTintColorHi" : "PS:EmissiveTintColor";
 		Set( "Emissive", emissive );
-		material.Set( "g_flEmissiveIsMask", hasPattern ? 2f : data["EMISSIVE_COMPRESSION"] == "EC_COMPONENT" ? 1f : 0f );
+		material.Set( "g_nEmissivePattern", hasPattern ? 2 : data["EMISSIVE_COMPRESSION"] == "EC_COMPONENT" ? 1 : 0 );
 		material.Set( "g_vEmissiveHigh", Color( high, 1 ) );
 		material.Set( "g_vEmissiveLow", Color( twoColors ? "PS:EmissiveTintColorLo" : high, 1 ) );
 		material.Set( "g_flEmissiveScale", data.Vector( "PS:EmissiveMapAtten" )?.x ?? 1 );
@@ -88,7 +90,7 @@ internal static class MaterialBuilder
 		bool alphaTest = data.IsEnabled( "AlphaTest" );
 		var blend = data["Blend"];
 		material.SetFeature( "F_ALPHA_TEST", alphaTest ? 1 : 0 );
-		material.SetFeature( "F_TRANSLUCENT", !alphaTest && blend is "BLEND_ALPHA" or "BLEND_PREMULT_ALPHA" or "BLEND_ADD" ? 1 : 0 );
+		material.SetFeature( "F_TRANSLUCENT", !alphaTest && blend is "BLEND_ALPHA" or "BLEND_PREMULT_ALPHA" ? 1 : 0 );
 		material.SetFeature( "F_ADDITIVE_BLEND", !alphaTest && blend == "BLEND_ADD" ? 1 : 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", data.IsEnabled( "DoubleSided" ) ? 1 : 0 );
 		material.Set( "g_flAlphaTestReference", Math.Max( data.Vector( "AlphaTestValue" )?.x ?? 0.5f, 0.01f ) );
@@ -99,7 +101,7 @@ internal static class MaterialBuilder
 		void Set( string name, Texture texture )
 		{
 			material.Set( $"g_t{name}", texture ?? Texture.White );
-			material.Set( $"g_flHas{name}", texture is null ? 0f : 1f );
+			material.Set( $"g_bHas{name}", texture is not null );
 		}
 
 		Vector3 Color( string key, float fallback ) => ColorOr( key, new Vector3( fallback ) );

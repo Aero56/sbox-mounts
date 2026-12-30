@@ -72,7 +72,7 @@ internal static class FxMaterials
 		var material = Material.Create( $"{mount.Ident}{path}_body", "shaders/warframe_body.shader", true );
 		material.Set( "g_tFirst", first );
 		material.Set( "g_tSecond", second ?? Texture.White );
-		material.Set( "g_flUseSecond", second is null ? 0f : 1f );
+		material.Set( "g_bUseSecond", second is not null );
 		material.Set( "g_vScale", scale );
 		material.Set( "g_vPan", pan );
 		material.Set( "g_vLowColor", low );
@@ -83,7 +83,7 @@ internal static class FxMaterials
 		material.Set( "g_flBrightness", isIce ? iceBrightness : Brightness( source.Number( "UnlitAtten", 1 ) ) );
 		material.Set( "g_flCover", isIce ? iceCover : source.Blend == "BLEND_ALPHA" ? 1f : 0f );
 		bool isStun = source.Shader == "StunProjection";
-		material.Set( "g_flFresnel", isStun ? 2f : source.Is( "FRESNEL_MASK" ) ? source.Is( "INVERT_FRESNEL" ) ? 2f : 1f : 0f );
+		material.Set( "g_nFresnel", isStun ? 2 : source.Is( "FRESNEL_MASK" ) ? source.Is( "INVERT_FRESNEL" ) ? 2 : 1 : 0 );
 		material.Set( "g_flFresnelPower", source.Number( isStun ? "Fresnel" : "FresnelPower", 1 ) );
 		material.Attributes.Set( "translucent", true );
 		return material;
@@ -302,20 +302,21 @@ internal static class FxMaterials
 				material.Set( "g_vPanThird", panThird );
 				material.Set( "g_vThirdUv", new Vector4( panThird.z, panThird.w, 0, 0 ) );
 				material.Set( "g_vStrengths", new Vector3( source.Number( "Scalar1", 1 ), source.Number( "Scalar2", 1 ), source.Number( "Scalar3", 1 ) ) );
-				material.Set( "g_flCombine", second is null ? 0f : source["COMBINER_OP"] switch { "MULTIPLY" => 2, "ADD_TWO_MULTIPLY_ONE" when third is not null => 3, "ADD_THREE" when third is not null => 4, _ => 1 } );
+				material.Set( "g_nCombine", second is null ? 0 : source["COMBINER_OP"] switch { "MULTIPLY" => 2, "ADD_TWO_MULTIPLY_ONE" when third is not null => 3, "ADD_THREE" when third is not null => 4, _ => 1 } );
 				if ( source.Is( "RIPPLE" ) )
 				{
 					ripple = source.Four( "RipplePan", 0, 0, 1, 1 );
 					var amount = source.Two( "RippleScale", 0, 0 );
 					rippleAmount = new( amount.x, amount.y, amount.x, amount.y );
 				}
-				material.Set( "g_flUseRedMask", source.Is( "RED_VERT_MULTIPLY" ) ? 1f : 0f );
+				material.Set( "g_bUseRedMask", source.Is( "RED_VERT_MULTIPLY" ) );
 				if ( source["COLOR_SPECIAL"] == "CLIP_BLUE_VERTEX" ) material.Set( "g_flBlueThreshold", source.Number( "BlueClipThreshold", 1 ) );
-				if ( source.Is( "FRESNEL_MASK" ) ) material.Set( "g_flFresnel", source.Is( "INVERT_FRESNEL" ) ? 2f : 1f );
+				if ( source.Is( "FRESNEL_MASK" ) ) material.Set( "g_nFresnel", source.Is( "INVERT_FRESNEL" ) ? 2 : 1 );
 				if ( source.Is( "FRESNEL_GRADIENT_MAPPING" ) && source.Texture( "FresnelColorMap" ) is { } gradient )
 				{
 					material.Set( "g_tFresnelRamp", gradient );
-					material.Set( "g_vFresnelRamp", new Vector4( 1, source.Number( "FresnelGradientScale", 1 ), source.Number( "FresnelGradientPan", 0 ), source.Number( "FresnelGradientBaseStrength", 0 ) ) );
+					material.Set( "g_bUseFresnelRamp", true );
+					material.Set( "g_vFresnelRampParams", new Vector3( source.Number( "FresnelGradientScale", 1 ), source.Number( "FresnelGradientPan", 0 ), source.Number( "FresnelGradientBaseStrength", 0 ) ) );
 				}
 				if ( source.Is( "THRESHOLD_CLIP" ) ) material.Set( "g_flClipThreshold", source.Number( "ClipThreshold", 0 ) );
 				material.Set( "g_vSmoothThreshold", source.Two( "SmoothThresholdsStartEnd", -1, 0 ) );
@@ -342,7 +343,7 @@ internal static class FxMaterials
 					firstUv = new( scale.x, scale.y, 0, 0 );
 					pan = new( 0, 0, secondParams.x, secondParams.y );
 				}
-				material.Set( "g_flCombine", second is null ? 0f : source.Is( "ADD_SECOND" ) ? 1f : 2f );
+				material.Set( "g_nCombine", second is null ? 0 : source.Is( "ADD_SECOND" ) ? 1 : 2 );
 				if ( source.Is( "UV_DISTORT" ) )
 				{
 					ripple = source.Four( "DistortPan", 0, 0, 1, 1 );
@@ -351,7 +352,7 @@ internal static class FxMaterials
 					rippleAmount = new( amount.x, amount.y, amount.x * share, amount.y * share );
 				}
 				// Only the pictures of beams and ribbons stand upright.
-				material.Set( "g_flLineAlongY", source.Shader == "BeamShading" || source.Is( "ROTATE_UV_NINETY" ) || source["EXTRA_EFFECT"] == "ROTATE_FOR_RIBBON" ? 1f : 0f );
+				material.Set( "g_bLineAlongY", source.Shader == "BeamShading" || source.Is( "ROTATE_UV_NINETY" ) || source["EXTRA_EFFECT"] == "ROTATE_FOR_RIBBON" );
 				doubleSided = true;
 				tint = Vector3.One;
 				if ( source.Is( "ENERGY_COLOR" ) ) colorMode = 1;
@@ -375,7 +376,7 @@ internal static class FxMaterials
 				pan = new( move[0], move[1], 0, 0 );
 				firstUv = new( tiles.x, tiles.y, 0, 0 );
 				second = null;
-				if ( source.Is( "FRESNEL_TYPE" ) ) material.Set( "g_flFresnel", source["FRESNEL_TYPE"] == "RIM" ? 2f : 1f );
+				if ( source.Is( "FRESNEL_TYPE" ) ) material.Set( "g_nFresnel", source["FRESNEL_TYPE"] == "RIM" ? 2 : 1 );
 				break;
 		}
 
@@ -395,19 +396,20 @@ internal static class FxMaterials
 		material.Set( "g_vPan", pan );
 		material.Set( "g_flTimeScale", source.Number( "TimeScalar", 1 ) );
 		material.Set( "g_flCustomTime", source.Number( "CustomTime", 0 ) );
-		material.Set( "g_flColorMode", (float)colorMode );
+		material.Set( "g_nColorMode", colorMode );
 		material.Set( "g_vLowColor", low );
 		material.Set( "g_vHighColor", high );
 		material.Set( "g_vTint", tint );
 		material.Set( "g_flBrightness", Brightness( source.Number( "UnlitAtten", 1 ) ) );
-		material.Set( "g_flAlphaFromTexture", usesAlpha ? 1f : 0f );
+		material.Set( "g_bAlphaFromTexture", usesAlpha );
 		material.Set( "g_flAlphaScale", source.Number( "AlphaAtten", 1 ) * source.Number( "AlphaScale", 1 ) );
 		material.Set( "g_flCover", blend is "BLEND_ADD" or "BLEND_ALPHA_ADDITIVE" ? 0f : 1f );
 		material.Set( "g_flFresnelPower", source.Number( "FresnelPower", 1 ) );
 		if ( source.Is( "SOFT_CLIP" ) || source.Is( "SOFTEN_ALPHA" ) || source.Is( "SOFTEN_ALL" ) )
 		{
 			bool inverted = source.Is( "INVERT_SOFT_CLIP" ) || source.Is( "INVERT_SOFTEN" );
-			material.Set( "g_vSoftClip", new Vector3( inverted ? 2 : 1, source.Number( "Hardness", 1 ), source.Number( "DepthBias", 0 ) ) );
+			material.Set( "g_nSoftClip", inverted ? 2 : 1 );
+			material.Set( "g_vSoftClipParams", new Vector2( source.Number( "Hardness", 1 ), source.Number( "DepthBias", 0 ) ) );
 			if ( source["COLOR_SPECIAL"] == "ADD_INVERTED_SOFT_CLIP" ) material.Set( "g_vSoftClipGlow", source.Two( "AddSoftClipValues", 0, 1 ) );
 		}
 		if ( source.Is( "DISTANCE_FADE" ) ) material.Set( "g_vDistanceFade", source.Two( "FadeParams", 0, 0 ) );
@@ -429,18 +431,18 @@ internal static class FxMaterials
 			Vector3 Axes( string key, float all ) => source.Three( key, all ) is var v ? new( v.z, v.x, v.y ) : default;
 			if ( source["VERTEX_EFFECT"] == "SCALE_VERTEX" )
 			{
-				material.Set( "g_flVertexEffect", 1f );
+				material.Set( "g_nVertexEffect", 1 );
 				material.Set( "g_vVertexFrom", Axes( "vScalesStart", 0 ) );
 				material.Set( "g_vVertexTo", Axes( "vScales", 1 ) );
 				material.Set( "g_flVertexFade", source.Number( "vScalesFade", 1 ) );
-				material.Set( "g_flVertexUseGreen", source.Number( "vScalesUseGreen", 0 ) );
+				material.Set( "g_bVertexUseGreen", source.Number( "vScalesUseGreen", 0 ) > 0.5f );
 			}
 			else if ( source["VERTEX_EFFECT"] == "SCALE_VERTEX_BY_NORMAL" )
 			{
-				material.Set( "g_flVertexEffect", 2f );
+				material.Set( "g_nVertexEffect", 2 );
 				material.Set( "g_vVertexTo", Axes( "nScales", 0 ) * ModelLoader.InchesPerMeter );
 				material.Set( "g_flVertexFade", source.Number( "nScalesFade", 1 ) );
-				material.Set( "g_flVertexUseGreen", source.Number( "nScalesUseGreen", 0 ) );
+				material.Set( "g_bVertexUseGreen", source.Number( "nScalesUseGreen", 0 ) > 0.5f );
 			}
 		}
 	}
